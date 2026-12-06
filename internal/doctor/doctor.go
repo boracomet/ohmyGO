@@ -74,7 +74,7 @@ func Run(cwd string) *Report {
 		}
 	}
 
-	for _, k := range []string{"GOFLAGS", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN", "CGO_ENABLED", "GOCACHEPROG", "GOFLAGS"} {
+	for _, k := range []string{"GOFLAGS", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN", "CGO_ENABLED", "GOCACHEPROG"} {
 		if v := goOut("env", k); v != "" {
 			r.Env[k] = v
 		}

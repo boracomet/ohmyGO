@@ -142,7 +142,6 @@ const libSrc = `// Package {{PKG}} is a Go library scaffolded by ohmygo.
 package {{PKG}}
 
 import (
-	"context"
 	"errors"
 	"fmt"
 )
@@ -162,7 +161,6 @@ func Greet(name string) (string, error) {
 const libTest = `package {{PKG}}
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
@@ -182,7 +180,6 @@ const cliMain = `// Command {{NAME}} is a CLI scaffolded by ohmygo.
 package main
 
 import (
-	"context"
 	"context"
 	"fmt"
 	"os"
@@ -209,7 +206,6 @@ package app
 
 import (
 	"context"
-	"context"
 	"fmt"
 	"io"
 )
@@ -229,7 +225,6 @@ func Run(ctx context.Context, args []string, w io.Writer) error {
 const cliTest = `package app
 
 import (
-	"context"
 	"bytes"
 	"context"
 	"testing"
@@ -250,7 +245,6 @@ const serviceMain = `// Command {{NAME}} is an HTTP service scaffolded by ohmygo
 package main
 
 import (
-	"context"
 	"context"
 	"errors"
 	"log/slog"
@@ -295,7 +289,6 @@ const serverSrc = `// Package server wires the HTTP handlers.
 package server
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 )
@@ -317,7 +310,6 @@ const serverTest = `package server
 
 import (
 	"context"
-	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -337,7 +329,6 @@ func TestHealthz(t *testing.T) {
 const workspaceApp = `package main
 
 import (
-	"context"
 	"fmt"
 
 	"{{MODULE}}/lib"

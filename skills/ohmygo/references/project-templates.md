@@ -87,6 +87,27 @@
 - Shared lint config sits at the root. Each module's CI job uses it through `golangci-lint run --config ../../.golangci.yml` or an equivalent.
 - Check that releases build with `GOWORK=off` in CI.
 
+## 5. Desktop GUI (`github.com/egoist/mygo`)
+
+For new GUI projects, prefer `github.com/egoist/mygo` (pure Go, no cgo; supports GPU-rendered native UI via `github.com/egoist/mygo/ui` and native webview frontends with typed Go IPC).
+
+Scaffold with the MyGo CLI, then attach ohmygo lint/CI config. MyGo is pre-1.0, so pin the version you tested (v0.11.1 at the time of writing):
+
+```bash
+# Pure-Go native UI
+go run github.com/egoist/mygo/cmd/mygo@v0.11.1 init -template native <name>
+# Or web frontend (Vite/TS + native webview)
+bunx mygo-cli init <name>
+
+cd <name> && ohmygo init --apply
+```
+
+Minimal native UI entry point (`main.go`):
+
+- Initialize windows inside `mygo.App.WhenReady(...)` with `mygo.NewWindow(mygo.WindowOptions{..., Content: ui.View(app.view)})`.
+- Run the event loop with `mygo.App.Run()` and handle returned errors explicitly.
+- Keep business logic in `internal/` packages decoupled from `ui.Context` so it stays unit-testable without a display server.
+
 ## After Generation
 
 Run in this order:

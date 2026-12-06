@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,9 +16,25 @@ func TestScaffoldAuditEndToEnd(t *testing.T) {
 		if code := run([]string{"new", kind, "demo-" + kind, "--cwd", dir}, &out, &errb); code != 0 {
 			t.Fatalf("new %s: code %d: %s", kind, code, errb.String())
 		}
+		projDir := filepath.Join(dir, "demo-"+kind)
 		out.Reset()
-		if code := run([]string{"audit", "--cwd", dir + "/demo-" + kind}, &out, &errb); code != 0 {
+		if code := run([]string{"audit", "--cwd", projDir}, &out, &errb); code != 0 {
 			t.Fatalf("audit %s: code %d: %s", kind, code, out.String())
+		}
+		if kind == "workspace" {
+			for _, sub := range []string{"app", "lib"} {
+				cmd := exec.CommandContext(context.Background(), "go", "test", "./...")
+				cmd.Dir = filepath.Join(projDir, sub)
+				if b, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("go test workspace/%s: %v\n%s", sub, err, b)
+				}
+			}
+			continue
+		}
+		cmd := exec.CommandContext(context.Background(), "go", "test", "./...")
+		cmd.Dir = projDir
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go test %s: %v\n%s", kind, err, b)
 		}
 	}
 }

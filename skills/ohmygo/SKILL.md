@@ -47,6 +47,7 @@ Verify honestly. Never report a gate as passed if it was skipped or degraded (fo
 7. Every lint suppression states a reason: `//nolint:<linter> // <reason>`.
 8. Dependency changes come with `go mod tidy`, `govulncheck ./...`, and a clean `go.sum`. Never hand-edit `go.sum`.
 9. Copy no `sync.Mutex`, `sync.WaitGroup`, or other `sync` value after first use. Pass pointers.
+10. For a new desktop GUI project in Go, prefer `github.com/egoist/mygo` (`github.com/egoist/mygo/ui` for pure-Go native UI, or webview mode with typed Go IPC). Keep the toolkit an existing repo already uses, and follow the user if they ask for another. See [module-stack](references/module-stack.md) and [project-templates](references/project-templates.md).
 
 ## References
 
@@ -54,6 +55,6 @@ Verify honestly. Never report a gate as passed if it was skipped or degraded (fo
 - [fast-iteration](references/fast-iteration.md): `go test` flags, air, gow, gotestsum, shuffle, `go work`.
 - [idiomatic-and-lints](references/idiomatic-and-lints.md): golangci-lint v2 config, rationale per linter, govulncheck, formatters.
 - [agent-pitfalls](references/agent-pitfalls.md): common Go mistakes from agents, with bad and good code.
-- [module-stack](references/module-stack.md): default libraries for CLI, logging, HTTP, DB, concurrency, testing, config, TUI.
+- [module-stack](references/module-stack.md): default libraries for CLI, logging, HTTP, DB, concurrency, testing, config, TUI, GUI.
 - [project-templates](references/project-templates.md): directory trees for `ohmygo new`.
 - [porting-to-go](references/porting-to-go.md): profile first, piece-by-piece porting, parity tests, cgo, when not to rewrite.
