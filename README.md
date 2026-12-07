@@ -114,7 +114,14 @@ ohmygo install --all                 # install to all agent directories
 ohmygo install --target agents       # Pi, DeepSeek Harness and other agents that read ~/.agents/skills
 ```
 
-No Go toolchain? Each [GitHub release](https://github.com/boracomet/ohmyGO/releases) from v0.3.0 on carries prebuilt `ohmygo` binaries for macOS, Linux and Windows (amd64 and arm64) with checksums.
+No Go toolchain? Install with Homebrew (macOS, Linux):
+
+```bash
+brew install --cask boracomet/tap/ohmygo
+ohmygo install
+```
+
+Or take a prebuilt binary for macOS, Linux or Windows (amd64 and arm64) from any [GitHub release](https://github.com/boracomet/ohmyGO/releases) since v0.3.0; each comes with checksums.
 
 Pi and DeepSeek Harness have no folder of their own here: they read the shared `~/.agents/skills`, which plain `ohmygo install` always fills, even when `~/.agents` does not exist yet. Both also read `<repo>/.agents/skills`, so `--project` works for them too (Pi loads project skills only after you trust the project).
 

@@ -26,6 +26,9 @@ ohmyGO is young. This is what works today and what is still open. **Pull request
 - Prebuilt binaries with GoReleaser; before/after demo in `testdata/demo`
 - CI runs the strict gate with golangci-lint and govulncheck installed
 
+**v0.3.1**
+- Homebrew: `brew install --cask boracomet/tap/ohmygo`
+
 ## Next (small, good first issues)
 
 - [ ] `audit`: per-rule enable/disable and severity overrides in `.ohmygo/project.json`
@@ -34,7 +37,6 @@ ohmyGO is young. This is what works today and what is still open. **Pull request
 - [ ] `gate`: install-hint output for missing tools (`go install ...` one-liners)
 - [ ] `init`: detect an existing `.golangci.yml` v1 and offer a v2 migration (`golangci-lint migrate`)
 - [ ] `doctor`: check `GOPROXY`, `GOSUMDB`, `GOPRIVATE` consistency
-- [ ] Homebrew tap (`boracomet/homebrew-tap`); the GoReleaser cask is configured and waits for the tap repository
 - [ ] `fix`: more safe rewrites (for example `CTX_BACKGROUND` when the enclosing `ctx` is in scope)
 - [ ] `hooks`: the same Stop-hook guard for other agents that support lifecycle hooks
 - [ ] Tests for `doctor`, `gate`, `init` and `clean` packages
