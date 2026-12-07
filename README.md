@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/layers-5-5DC9E2" alt="5 tooling layers">
   <img src="https://img.shields.io/badge/cli%20commands-7-00ADD8" alt="7 CLI commands">
   <img src="https://img.shields.io/badge/references-7-5DC9E2" alt="7 reference guides">
-  <img src="https://img.shields.io/badge/agents-6%20supported-00ADD8" alt="6 coding agents">
+  <img src="https://img.shields.io/badge/agents-8%20supported-00ADD8" alt="8 coding agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-5DC9E2" alt="MIT license"></a>
 </p>
 
@@ -75,12 +75,17 @@ ohmygo install
 | **Cursor** | `~/.cursor/skills/ohmygo` |
 | **OpenCode** | `~/.config/opencode/skills/ohmygo` |
 | **Shared `.agents`** | `~/.agents/skills/ohmygo` |
+| **Pi** | `~/.agents/skills/ohmygo` (shared, use `--target agents`) |
+| **DeepSeek Harness (`dsh`)** | `~/.agents/skills/ohmygo` (shared, use `--target agents`) |
 
 ```bash
 ohmygo install --target claude       # install for a specific agent
 ohmygo install --project /path/repo  # install into <repo>/.agents/skills/ohmygo
 ohmygo install --all                 # install to all agent directories
+ohmygo install --target agents       # Pi, DeepSeek Harness and other agents that read ~/.agents/skills
 ```
+
+Pi and DeepSeek Harness have no folder of their own here: they read the shared `~/.agents/skills`, so plain `ohmygo install` reaches them only when `~/.agents` already exists. Both also read `<repo>/.agents/skills`, so `--project` works for them too (Pi loads project skills only after you trust the project).
 
 ---
 
