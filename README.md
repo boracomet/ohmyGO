@@ -65,7 +65,7 @@ go install github.com/boracomet/ohmyGO/cmd/ohmygo@latest
 ohmygo install
 ```
 
-`ohmygo install` detects installed coding agents and copies the embedded skill into each one:
+`ohmygo install` detects installed coding agents and copies the embedded skill into each one, plus the shared `~/.agents/skills`:
 
 | Agent | Global Install Path |
 |---|---|
@@ -85,7 +85,7 @@ ohmygo install --all                 # install to all agent directories
 ohmygo install --target agents       # Pi, DeepSeek Harness and other agents that read ~/.agents/skills
 ```
 
-Pi and DeepSeek Harness have no folder of their own here: they read the shared `~/.agents/skills`, so plain `ohmygo install` reaches them only when `~/.agents` already exists. Both also read `<repo>/.agents/skills`, so `--project` works for them too (Pi loads project skills only after you trust the project).
+Pi and DeepSeek Harness have no folder of their own here: they read the shared `~/.agents/skills`, which plain `ohmygo install` always fills, even when `~/.agents` does not exist yet. Both also read `<repo>/.agents/skills`, so `--project` works for them too (Pi loads project skills only after you trust the project).
 
 ---
 

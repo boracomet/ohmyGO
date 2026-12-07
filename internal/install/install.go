@@ -18,16 +18,22 @@ type Result struct {
 	Error string `json:"error,omitempty"`
 }
 
-type agent struct{ name, detectDir, skillsDir string }
+type agent struct {
+	name, detectDir, skillsDir string
+	// always installs even when detectDir is missing. The shared .agents
+	// directory has no owning app to create it, yet agents such as Pi and
+	// DeepSeek Harness read skills from it.
+	always bool
+}
 
 func agents() []agent {
 	return []agent{
-		{"claude", ".claude", ".claude/skills"},
-		{"codex", ".codex", ".codex/skills"},
-		{"gemini", ".gemini", ".gemini/skills"},
-		{"cursor", ".cursor", ".cursor/skills"},
-		{"opencode", ".config/opencode", ".config/opencode/skills"},
-		{"agents", ".agents", ".agents/skills"},
+		{"claude", ".claude", ".claude/skills", false},
+		{"codex", ".codex", ".codex/skills", false},
+		{"gemini", ".gemini", ".gemini/skills", false},
+		{"cursor", ".cursor", ".cursor/skills", false},
+		{"opencode", ".config/opencode", ".config/opencode/skills", false},
+		{"agents", ".agents", ".agents/skills", true},
 	}
 }
 
@@ -54,7 +60,7 @@ func Run(opts Options) ([]Result, error) {
 			continue
 		}
 		_, statErr := os.Stat(filepath.Join(home, filepath.FromSlash(a.detectDir)))
-		if !opts.All && opts.Target == "" && statErr != nil {
+		if !opts.All && opts.Target == "" && !a.always && statErr != nil {
 			continue
 		}
 		res = append(res, copyTo(a.name, filepath.Join(home, filepath.FromSlash(a.skillsDir), skills.Root)))
