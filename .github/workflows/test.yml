@@ -16,6 +16,22 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/ohmygo gate --cwd .
+  gate:
+    # Full gate with every tool installed: --strict fails on any degraded step,
+    # so lint and vulnerability findings block here instead of being skipped.
+    # The test job above keeps checking the go.mod minimum (Go 1.22).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-only: true
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: go run ./cmd/ohmygo gate --cwd . --strict
   action:
     # Self-test of action.yml on the demo. It installs ohmygo at this commit,
     # which the module proxy can fetch only once the commit is on this repo.

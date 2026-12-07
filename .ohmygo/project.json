@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "cli",
+  "waivers": [
+    {
+      "rule": "ANY_DENSITY",
+      "path": "internal/hooks/hooks.go",
+      "reason": "edits the user's free-form Claude Code settings.json and must keep unknown keys"
+    },
+    {
+      "rule": "ANY_DENSITY",
+      "path": "internal/mcp/mcp.go",
+      "reason": "MCP tool input schemas and JSON-RPC payloads are free-form JSON by spec"
+    }
+  ]
+}
