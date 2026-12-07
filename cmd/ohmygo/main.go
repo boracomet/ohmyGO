@@ -1,4 +1,4 @@
-// Command ohmygo is the Go AI-agent skill CLI: new, doctor, init, audit, clean, gate, install.
+// Command ohmygo is the Go AI-agent skill CLI: new, doctor, init, audit, clean, gate, install, version.
 package main
 
 import (
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -24,16 +26,31 @@ const usage = `ohmygo - audit, scaffold, build and gate Go projects (for humans 
 Usage: ohmygo <command> [flags]
 
 Commands:
-  new <kind> <name>   scaffold cli|lib|service|workspace
+  new <kind> <name>   scaffold cli|lib|service|workspace|gui (--dry-run)
   doctor              audit toolchain, caches and conflicts
   init                add .golangci.yml, justfile, CI and config (--apply)
   audit               zero-compile AST scan, score 0-100
   clean               measure and compact GOCACHE (--apply)
   gate                fmt, vet, lint, test, vuln, tidy
   install             install the agent skill into Claude, Codex, Gemini, Cursor, ...
+  version             print the ohmygo version
 
 Common flags: --json  --cwd DIR.  Exit codes: 0 clean, 2 blocking issue.
 `
+
+// version is set at release time with -ldflags "-X main.version=vX.Y.Z".
+// When empty, the module version from `go install ...@vX.Y.Z` is used.
+var version = ""
+
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "dev"
+}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -43,6 +60,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	cmd, rest := args[0], args[1:]
+	if cmd == "--version" || cmd == "-v" {
+		cmd = "version"
+	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "machine-readable output")
@@ -103,16 +123,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		code, err = cmdClean(stdout, clean.Options{CWD: *cwd, Apply: *apply, ModCache: *mod, MinMB: *minMB}, *asJSON)
+	case "version":
+		if err = fs.Parse(rest); err != nil {
+			return 2
+		}
+		err = cmdVersion(stdout, *asJSON)
 	case "new":
 		module := fs.String("module", "", "Go module path (default: project name)")
+		dryRun := fs.Bool("dry-run", false, "list the files without writing them")
 		if pos, err = parse(rest); err != nil {
 			return 2
 		}
 		if len(pos) != 2 {
-			pf(stderr, "usage: ohmygo new <%s> <name> [--module path] [--cwd parent]\n", strings.Join(scaffold.Kinds, "|"))
+			pf(stderr, "usage: ohmygo new <%s> <name> [--module path] [--cwd parent] [--dry-run]\n", strings.Join(scaffold.Kinds, "|"))
 			return 2
 		}
-		code, err = cmdNew(stdout, scaffold.Options{Kind: pos[0], Name: pos[1], Module: *module, Parent: *cwd}, *asJSON)
+		code, err = cmdNew(stdout, scaffold.Options{Kind: pos[0], Name: pos[1], Module: *module, Parent: *cwd, DryRun: *dryRun}, *asJSON)
 	case "install":
 		target := fs.String("target", "", "claude|codex|gemini|cursor|opencode|agents")
 		all := fs.Bool("all", false, "install to every agent directory")
@@ -262,8 +288,27 @@ func cmdNew(w io.Writer, o scaffold.Options, asJSON bool) (int, error) {
 	if asJSON {
 		return 0, out.JSON(w, rep)
 	}
-	pf(w, "created %s %q in %s (%d files)\nnext: cd %s && ohmygo gate\n", rep.Kind, rep.Name, rep.Dir, len(rep.Files), rep.Dir)
+	if rep.DryRun {
+		for _, f := range rep.Files {
+			pl(w, "would create "+f)
+		}
+		pf(w, "dry run: %s %q in %s (%d files); drop --dry-run to write\n", rep.Kind, rep.Name, rep.Dir, len(rep.Files))
+		return 0, nil
+	}
+	pf(w, "created %s %q in %s (%d files)\nnext: %s\n", rep.Kind, rep.Name, rep.Dir, len(rep.Files), rep.Next)
 	return 0, nil
+}
+
+func cmdVersion(w io.Writer, asJSON bool) error {
+	v := struct {
+		Version string `json:"version"`
+		Go      string `json:"go"`
+	}{buildVersion(), runtime.Version()}
+	if asJSON {
+		return out.JSON(w, v)
+	}
+	pf(w, "ohmygo %s (%s)\n", v.Version, v.Go)
+	return nil
 }
 
 func cmdInstall(w io.Writer, o install.Options, asJSON bool) (int, error) {

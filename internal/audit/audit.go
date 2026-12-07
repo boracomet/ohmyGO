@@ -90,6 +90,8 @@ var Rules = []RuleDoc{
 	{"NOLINT_NO_REASON", SevWarn, "//nolint without an explanation"},
 	{"LOOPVAR_CAPTURE", SevWarn, "closure captures loop variable and go.mod go < 1.22"},
 	{"REPLACE_DIRECTIVE", SevWarn, "replace directive in go.mod"},
+	{"LOCAL_REPLACE", SevError, "go.mod replace points to a local path outside the repository"},
+	{"DEBUG_OR_STUB", SevWarn, "builtin print/println, or panic(\"TODO\"/\"not implemented\") left in non-test code"},
 }
 
 const anyThreshold = 8
@@ -155,7 +157,7 @@ func Run(opts Options) (*Report, error) {
 	if walkErr != nil {
 		return nil, fmt.Errorf("walk %s: %w", root, walkErr)
 	}
-	all = append(all, auditGoMod(root)...)
+	all = append(all, auditGoMod(root, repoRoot(root))...)
 
 	for _, f := range all {
 		if waived(cfg, f) {
@@ -259,7 +261,58 @@ func goDirectiveMinor(root string) int {
 	return 99
 }
 
-func auditGoMod(root string) []Finding {
+// repoRoot returns the nearest directory at or above root that holds .git,
+// or root itself when there is none.
+func repoRoot(root string) string {
+	for d := root; ; {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return root
+		}
+		d = parent
+	}
+}
+
+// localReplaceTarget returns the local path a replace line points to, or "".
+func localReplaceTarget(line string) string {
+	_, after, ok := strings.Cut(line, "=>")
+	if !ok {
+		return ""
+	}
+	fields := strings.Fields(after)
+	if len(fields) == 0 {
+		return ""
+	}
+	t := fields[0]
+	if strings.HasPrefix(t, "./") || strings.HasPrefix(t, "../") || t == "." || t == ".." || filepath.IsAbs(t) {
+		return t
+	}
+	return ""
+}
+
+func replaceFinding(root, repo, line string, n int) Finding {
+	if t := localReplaceTarget(line); t != "" {
+		abs := t
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(root, filepath.FromSlash(t))
+		}
+		if rel, err := filepath.Rel(repo, abs); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return Finding{
+				Rule: "LOCAL_REPLACE", Severity: SevError, File: "go.mod", Line: n,
+				Message: "replace points to " + t + ", outside the repository; the build breaks on every other machine",
+			}
+		}
+	}
+	return Finding{
+		Rule: "REPLACE_DIRECTIVE", Severity: SevWarn, File: "go.mod", Line: n,
+		Message: "replace directive in go.mod; make sure it is not committed by accident",
+	}
+}
+
+func auditGoMod(root, repo string) []Finding {
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
 		return nil
@@ -274,10 +327,7 @@ func auditGoMod(root string) []Finding {
 		case inBlock && t == ")":
 			inBlock = false
 		case strings.HasPrefix(t, "replace ") || (inBlock && t != "" && !strings.HasPrefix(t, "//")):
-			out = append(out, Finding{
-				Rule: "REPLACE_DIRECTIVE", Severity: SevWarn, File: "go.mod", Line: i + 1,
-				Message: "replace directive in go.mod; make sure it is not committed by accident",
-			})
+			out = append(out, replaceFinding(root, repo, t, i+1))
 		}
 	}
 	return out
@@ -525,6 +575,10 @@ func (v *visitor) checkParams(ft *ast.FuncType) {
 func (v *visitor) checkCall(c *ast.CallExpr) {
 	pkg, name := callName(c)
 	switch {
+	case pkg == "" && (name == "print" || name == "println"):
+		v.add("DEBUG_OR_STUB", SevWarn, v.line(c), "builtin "+name+" writes to stderr unbuffered; leftover debug output? use log/slog or fmt")
+	case pkg == "" && name == "panic" && isStubPanic(c):
+		v.add("DEBUG_OR_STUB", SevWarn, v.line(c), "panic marks unfinished code; implement it or return an error")
 	case pkg == "" && name == "panic":
 		if !v.isMain && !v.inMustFunc() {
 			v.add("PROD_PANIC", SevError, v.line(c), "panic in library code; return an error instead")
@@ -709,6 +763,28 @@ func hasInfiniteLoopWithoutExit(body *ast.BlockStmt) bool {
 			return !exits
 		})
 		if !exits {
+			return true
+		}
+	}
+	return false
+}
+
+// isStubPanic reports whether c is panic("TODO"), panic("not implemented") or similar.
+func isStubPanic(c *ast.CallExpr) bool {
+	if len(c.Args) != 1 {
+		return false
+	}
+	lit, ok := c.Args[0].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	msg, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return false
+	}
+	msg = strings.ToLower(msg)
+	for _, m := range []string{"todo", "fixme", "not implemented", "unimplemented", "implement me"} {
+		if strings.Contains(msg, m) {
 			return true
 		}
 	}

@@ -61,7 +61,7 @@ func Bad(mu sync.Mutex, name string, ctx context.Context) error {
 
 func TestRulesFire(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "go.mod", "module x\n\ngo 1.22\n\nreplace a => ../a\n")
+	write(t, dir, "go.mod", "module x\n\ngo 1.22\n\nreplace a => ./a\n")
 	write(t, dir, "lib.go", bad)
 	rep, err := Run(Options{CWD: dir})
 	if err != nil {
@@ -125,5 +125,35 @@ func TestExcludeGitignoreAndNarrowDrop(t *testing.T) {
 	}
 	if len(rep.Findings) != 0 {
 		t.Fatalf("expected no findings, got %+v", rep.Findings)
+	}
+}
+
+func TestDebugOrStub(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module x\n\ngo 1.22\n")
+	write(t, dir, "main.go", "package main\n\nfunc main() {\n\tprintln(\"here\")\n\tpanic(\"TODO: wire flags\")\n}\n")
+	write(t, dir, "lib/lib.go", "package lib\n\n// F is fine: a real panic message is PROD_PANIC, not a stub.\nfunc MustF() { panic(\"bad input\") }\n")
+	write(t, dir, "main_test.go", "package main\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) { println(\"debug in tests is fine\") }\n")
+	rep, err := Run(Options{CWD: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rules(rep)["DEBUG_OR_STUB"]; got != 2 {
+		t.Fatalf("DEBUG_OR_STUB = %d, want 2: %+v", got, rep.Findings)
+	}
+}
+
+func TestLocalReplace(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	write(t, repo, ".git/HEAD", "ref: refs/heads/main\n")
+	write(t, repo, "svc/go.mod", "module svc\n\ngo 1.22\n\nreplace example.com/lib => ../lib\n\nreplace (\n\texample.com/out => ../../elsewhere\n\texample.com/fork => github.com/me/fork v1.0.0\n)\n")
+	rep, err := Run(Options{CWD: filepath.Join(repo, "svc")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := rules(rep)
+	if got["LOCAL_REPLACE"] != 1 || got["REPLACE_DIRECTIVE"] != 2 || !rep.Blocking {
+		t.Fatalf("rules %v blocking %v: %+v", got, rep.Blocking, rep.Findings)
 	}
 }

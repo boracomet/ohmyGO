@@ -18,7 +18,7 @@ Prefer the standard library. Add a module only when it removes real code you wou
 | **Config** | stdlib `flag` + env, or `github.com/caarlos0/env/v11` | `github.com/knadh/koanf/v2`, `github.com/kelseyhightower/envconfig` | Viper pulls in many dependencies and global state. Avoid it unless you must read many file formats. |
 | **File watching** | `github.com/fsnotify/fsnotify` | none | Low-level. Debounce events, because one save can emit several. |
 | **TUI** | `github.com/charmbracelet/bubbletea` with `lipgloss` and `bubbles` | `github.com/rivo/tview` | Bubble Tea follows the Elm model. Check the module path for the major version in use. |
-| **Desktop GUI** | `github.com/egoist/mygo` | `fyne.io/fyne/v2`, `gioui.org`, `github.com/wailsapp/wails/v2` | Pure Go (no cgo), macOS/Windows/Linux. Native UI through `mygo/ui` or a webview frontend with typed Go IPC. Still pre-1.0: pin a version and expect API changes. |
+| **Desktop GUI** | `github.com/egoist/mygo` | `fyne.io/fyne/v2`, `gioui.org`, `github.com/wailsapp/wails/v2` | Pure Go (no cgo), macOS/Windows/Linux. Native UI through `mygo/ui` or a webview frontend with typed Go IPC. Needs Go 1.27.3+. Still in beta: pin a version (`ohmygo new gui` pins v1.0.0-beta.4) and expect API changes. |
 | **Snapshot tests** | `github.com/google/go-cmp/cmp` with `testdata/*.golden` | `github.com/gkampitakis/go-snaps` | See the golden-file pattern in [porting-to-go](porting-to-go.md). |
 | **Property tests** | stdlib `testing` fuzzing (`FuzzX`) | `pgregory.net/rapid` | Fuzzing is built in. Use rapid for stateful property tests. |
 

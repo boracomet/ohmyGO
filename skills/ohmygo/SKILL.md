@@ -1,6 +1,6 @@
 ---
 name: ohmygo
-description: Autonomous Go engineering skill and CLI toolkit for AI coding agents. Scaffolds clean Go projects (CLI, library, HTTP service, workspace), audits code for Go anti-patterns (ignored errors, production panics, context.Background in request paths, leaked goroutines), keeps GOCACHE and build output bounded, enforces golangci-lint v2 and govulncheck gates, and guides piece-by-piece porting with parity tests. Do not use for non-Go projects with no Go migration goal.
+description: Autonomous Go engineering skill and CLI toolkit for AI coding agents. Scaffolds clean Go projects (CLI, library, HTTP service, workspace, MyGo desktop GUI), audits code for Go anti-patterns (ignored errors, production panics, context.Background in request paths, leaked goroutines), keeps GOCACHE and build output bounded, enforces golangci-lint v2 and govulncheck gates, and guides piece-by-piece porting with parity tests. Do not use for non-Go projects with no Go migration goal.
 ---
 
 # ohmygo
@@ -11,13 +11,14 @@ Actionable Go engineering workflow for AI coding agents: **audit -> scaffold -> 
 
 | Command | Use when |
 |---|---|
-| `ohmygo new <cli\|lib\|service\|workspace> <name>` | Starting a project. Generates module, lint config, task file, CI, and `.ohmygo/project.json`. See [project-templates](references/project-templates.md). |
+| `ohmygo new <cli\|lib\|service\|workspace\|gui> <name>` | Starting a project. `--dry-run` lists the files first. Generates module, lint config, task file, CI, and `.ohmygo/project.json`. See [project-templates](references/project-templates.md). |
 | `ohmygo doctor` | Entering an existing Go repo. Reports Go version, GOCACHE/GOMODCACHE location and size, GOFLAGS, `go.work` state, and missing tools. |
 | `ohmygo init` | Retrofitting lint config, CI, and project memory onto an existing module. |
 | `ohmygo audit` | Fast scan for anti-patterns (no compile) with a score. Fix blocking findings first. See [agent-pitfalls](references/agent-pitfalls.md). |
 | `ohmygo clean` | Inspecting or trimming cache and build output. See [build-and-cache](references/build-and-cache.md). |
 | `ohmygo gate` | Before declaring work done: audit, gofmt, `go vet`, golangci-lint, `go test -race -shuffle=on`, govulncheck, `go mod tidy -diff`. Missing tools are reported as `degraded`. |
-| `ohmygo install` | Copy this skill into Claude Code, Codex, Gemini, Cursor, OpenCode (`--target`, `--all`, `--project DIR`). |
+| `ohmygo install` | Copy this skill into Claude Code, Codex, Gemini, Cursor, OpenCode and the shared `~/.agents/skills` (`--target`, `--all`, `--project DIR`). |
+| `ohmygo version` | Report the installed ohmygo version. |
 
 Flags:
 - `--json`: machine-readable output on stdout. Use it in agent loops.

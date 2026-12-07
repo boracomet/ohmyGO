@@ -1,0 +1,4 @@
+interface:
+  display_name: "ohmygo"
+  short_description: "Audit, scaffold, lint, test and gate Go projects with deterministic checks."
+  default_prompt: "Audit this Go project with ohmygo audit, fix the blocking findings, then run ohmygo gate and report every step honestly, including degraded ones."

@@ -52,7 +52,7 @@ AI coding agents can write Go that compiles, and still ship dropped errors, `con
 | **2. Fast Inner Loop & Testing** | `air` · `gow` · `gotestsum` · `go test -race -shuffle=on` · `gremlins` · `go work` | Hot reload, readable test output, race and order-dependence detection, mutation feedback | [`fast-iteration.md`](skills/ohmygo/references/fast-iteration.md) |
 | **3. Idiomatic Go, Pitfalls & Lints** | `golangci-lint` v2 · `govulncheck` · `staticcheck` · `gofmt` / `goimports` · `go vet` | Strict lint config, vulnerability gate, agent pitfall catalogue | [`idiomatic-and-lints.md`](skills/ohmygo/references/idiomatic-and-lints.md) · [`agent-pitfalls.md`](skills/ohmygo/references/agent-pitfalls.md) |
 | **4. Porting to Go** | `pprof` · golden files · parity tests | Profile first, port hot paths or services piece by piece with recorded parity checks | [`porting-to-go.md`](skills/ohmygo/references/porting-to-go.md) |
-| **5. Module Stack & Blueprints** | `net/http` · `log/slog` · `cobra` · `chi` · `pgx` / `sqlc` · `errgroup` · `bubbletea` | Battle-tested defaults and 4 starter blueprints | [`module-stack.md`](skills/ohmygo/references/module-stack.md) · [`project-templates.md`](skills/ohmygo/references/project-templates.md) |
+| **5. Module Stack & Blueprints** | `net/http` · `log/slog` · `cobra` · `chi` · `pgx` / `sqlc` · `errgroup` · `bubbletea` | Battle-tested defaults and 5 starter blueprints (incl. a MyGo desktop GUI) | [`module-stack.md`](skills/ohmygo/references/module-stack.md) · [`project-templates.md`](skills/ohmygo/references/project-templates.md) |
 
 ---
 
@@ -98,9 +98,11 @@ Every command supports `--json` and `--cwd DIR`, and returns exit `0` (clean) or
 ```bash
 ohmygo new cli my-app --json
 ohmygo new service my-api --module github.com/me/my-api
+ohmygo new gui my-desktop-app            # MyGo native UI, then: go mod tidy && go tool mygo dev
+ohmygo new lib my-lib --dry-run          # list the files, write nothing
 ```
 
-Scaffolds `cli`, `lib`, `service` (stdlib `net/http`, `slog`, graceful shutdown), or `workspace` (`go.work` with `app` + `lib`), each with tests, `.golangci.yml`, `justfile`, `.gitignore`, a GitHub Actions workflow, and `.ohmygo/project.json`. Every blueprint passes its own `ohmygo gate`.
+Scaffolds `cli`, `lib`, `service` (stdlib `net/http`, `slog`, graceful shutdown), `workspace` (`go.work` with `app` + `lib`), or `gui` (a [MyGo](https://github.com/egoist/mygo) desktop app with a headless view test; needs Go 1.27.3+ and `go mod tidy` once), each with tests, `.golangci.yml`, `justfile`, `.gitignore`, a GitHub Actions workflow, and `.ohmygo/project.json`. Every blueprint passes its own `ohmygo gate`.
 
 ### 2. `doctor` — Audit Toolchain & Conflicts
 
@@ -127,7 +129,7 @@ ohmygo audit --exclude other/,generated/   # skip path prefixes (.gitignore dirs
 ohmygo audit --list-rules
 ```
 
-Parses every `.go` file with `go/ast` in milliseconds and applies 15 rules (`PROD_PANIC`, `MUTEX_COPY`, `DEFER_IN_LOOP`, `BLANK_ERROR_DROP`, `CTX_BACKGROUND`, `CTX_NOT_FIRST`, `ERRORF_NO_WRAP`, `INIT_SIDE_EFFECT`, `ANY_DENSITY`, `TIME_AFTER_IN_LOOP`, `GOROUTINE_NO_STOP`, `PRINT_IN_LIB`, `NOLINT_NO_REASON`, `LOOPVAR_CAPTURE`, `REPLACE_DIRECTIVE`) and returns a `0–100` score. `_test.go`, generated files, `vendor/` and `testdata/` are exempt; a discard with an explanatory comment is accepted; waivers live in `.ohmygo/project.json`. `--strict` makes warnings blocking.
+Parses every `.go` file with `go/ast` in milliseconds and applies 17 rules (`PROD_PANIC`, `MUTEX_COPY`, `DEFER_IN_LOOP`, `BLANK_ERROR_DROP`, `CTX_BACKGROUND`, `CTX_NOT_FIRST`, `ERRORF_NO_WRAP`, `INIT_SIDE_EFFECT`, `ANY_DENSITY`, `TIME_AFTER_IN_LOOP`, `GOROUTINE_NO_STOP`, `PRINT_IN_LIB`, `NOLINT_NO_REASON`, `LOOPVAR_CAPTURE`, `REPLACE_DIRECTIVE`, `LOCAL_REPLACE`, `DEBUG_OR_STUB`) and returns a `0–100` score. `_test.go`, generated files, `vendor/` and `testdata/` are exempt; a discard with an explanatory comment is accepted; waivers live in `.ohmygo/project.json`. `--strict` makes warnings blocking.
 
 ### 5. `clean` — Measure & Compact Go Caches
 
@@ -151,7 +153,13 @@ Runs `audit`, `gofmt -l`, `go vet`, `golangci-lint run`, `go test -race -shuffle
 ohmygo install --all
 ```
 
-Copies the embedded `skills/ohmygo/` into every supported agent's skills directory.
+Copies the embedded `skills/ohmygo/` into every supported agent's skills directory. A reinstall replaces the old copy, so files dropped in a newer release do not linger. Codex also reads [`agents/openai.yaml`](skills/ohmygo/agents/openai.yaml) for the skill's display name and default prompt.
+
+### 8. `version`
+
+```bash
+ohmygo version          # or: ohmygo --version, ohmygo version --json
+```
 
 ---
 

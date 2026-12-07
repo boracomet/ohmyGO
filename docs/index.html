@@ -611,7 +611,7 @@
           <tr>
             <td><strong>1. Bootstrap</strong></td>
             <td><code>ohmygo new cli my-app</code></td>
-            <td>Scaffolds <code>cli</code>, <code>lib</code>, <code>service</code> (stdlib <code>net/http</code>, <code>slog</code>, graceful shutdown), or <code>workspace</code> (<code>go.work</code> with <code>app</code> and <code>lib</code>) with tests, <code>.golangci.yml</code>, <code>justfile</code>, CI, and <code>.ohmygo/project.json</code>.</td>
+            <td>Scaffolds <code>cli</code>, <code>lib</code>, <code>service</code> (stdlib <code>net/http</code>, <code>slog</code>, graceful shutdown), <code>workspace</code> (<code>go.work</code> with <code>app</code> and <code>lib</code>), or <code>gui</code> (a MyGo desktop app with a headless view test) with tests, <code>.golangci.yml</code>, <code>justfile</code>, CI, and <code>.ohmygo/project.json</code>.</td>
           </tr>
           <tr>
             <td><strong>2. Audit Env</strong></td>
@@ -626,7 +626,7 @@
           <tr>
             <td><strong>4. Static Scan</strong></td>
             <td><code>ohmygo audit --json</code></td>
-            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 15 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score.</td>
+            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 17 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score.</td>
           </tr>
           <tr>
             <td><strong>5. Compact</strong></td>
@@ -744,7 +744,7 @@
         name: "ohmygo audit",
         layer: "lint",
         tag: "Layer 3: Pitfall Scan",
-        desc: "A zero-compile go/ast scan for ignored errors, production panics, context.Background in request paths, leaked goroutines, and more: 15 rules and a 0 to 100 score.",
+        desc: "A zero-compile go/ast scan for ignored errors, production panics, context.Background in request paths, leaked goroutines, and more: 17 rules and a 0 to 100 score.",
         rule: "Fix blocking findings before adding features. _test.go, generated files, vendor/, and testdata/ are exempt; waivers live in .ohmygo/project.json.",
         cmd: "ohmygo audit --cwd . --json\nohmygo audit --list-rules",
         url: "https://github.com/boracomet/ohmyGO/blob/main/skills/ohmygo/references/agent-pitfalls.md"
@@ -774,7 +774,7 @@
         name: "ohmygo new",
         layer: "stack",
         tag: "Layer 5: Project Blueprints",
-        desc: "Scaffolds cli, lib, service, or workspace projects. Each blueprint passes its own ohmygo gate.",
+        desc: "Scaffolds cli, lib, service, workspace, or MyGo gui projects. Each blueprint passes its own ohmygo gate.",
         rule: "Prefer ohmygo new to hand-built layouts. Read .ohmygo/project.json and honor its locked decisions instead of asking again.",
         cmd: "ohmygo new service my-api --module github.com/me/my-api",
         url: "https://github.com/boracomet/ohmyGO/blob/main/skills/ohmygo/references/project-templates.md"

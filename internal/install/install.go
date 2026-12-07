@@ -73,6 +73,15 @@ func Run(opts Options) ([]Result, error) {
 
 func copyTo(name, dst string) Result {
 	r := Result{Agent: name, Path: dst}
+	// Start from an empty skill directory so files a newer release dropped or
+	// renamed do not linger next to the current ones. Only a directory named
+	// after the skill is ever removed.
+	if filepath.Base(dst) == skills.Root {
+		if err := os.RemoveAll(dst); err != nil {
+			r.Error = fmt.Sprintf("remove old skill: %v", err)
+			return r
+		}
+	}
 	err := fs.WalkDir(skills.FS, skills.Root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr

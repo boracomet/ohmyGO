@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/boracomet/ohmyGO/internal/initcmd"
@@ -16,7 +17,19 @@ import (
 )
 
 // Kinds lists the supported blueprints.
-var Kinds = []string{"cli", "lib", "service", "workspace"}
+var Kinds = []string{"cli", "lib", "service", "workspace", "gui"}
+
+// The gui blueprint pins the MyGo release it was written against, and the
+// Go release that MyGo needs.
+const (
+	MygoVersion = "v1.0.0-beta.4"
+	mygoGo      = "1.27.3"
+)
+
+// gitignoreExtra is appended to the shared .gitignore for a kind.
+var gitignoreExtra = map[string]string{
+	"gui": "\n# MyGo build output\n/build/\n/.mygo/\nmygo_windows_*.syso\n",
+}
 
 // Report is the scaffold result.
 type Report struct {
@@ -25,11 +38,15 @@ type Report struct {
 	Module string   `json:"module"`
 	Dir    string   `json:"dir"`
 	Files  []string `json:"files"`
+	DryRun bool     `json:"dry_run,omitempty"`
+	// Next is the command to run in the new project.
+	Next string `json:"next"`
 }
 
 // Options control a run.
 type Options struct {
 	Kind, Name, Module, Parent string
+	DryRun                     bool // report the files without writing them
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
@@ -69,14 +86,9 @@ func Run(o Options) (*Report, error) {
 	pkg := strings.ReplaceAll(strings.ToLower(o.Name), "-", "")
 	v := strings.NewReplacer("{{MODULE}}", mod, "{{NAME}}", o.Name, "{{PKG}}", pkg, "{{GO}}", goMinor())
 
-	files := blueprint(o.Kind)
-	rep := &Report{Kind: o.Kind, Name: o.Name, Module: mod, Dir: dir}
-	for rel, body := range files {
-		rel = v.Replace(rel)
-		if err := initcmd.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), []byte(v.Replace(body))); err != nil {
-			return nil, err
-		}
-		rep.Files = append(rep.Files, rel)
+	files := map[string][]byte{}
+	for rel, body := range blueprint(o.Kind) {
+		files[v.Replace(rel)] = []byte(v.Replace(body))
 	}
 	for _, a := range []struct{ src, dst string }{
 		{"assets/golangci.yml", ".golangci.yml"},
@@ -88,15 +100,29 @@ func Run(o Options) (*Report, error) {
 		if err != nil {
 			return nil, fmt.Errorf("embedded asset %s: %w", a.src, err)
 		}
-		if err := initcmd.WriteFile(filepath.Join(dir, a.dst), data); err != nil {
+		files[a.dst] = data
+	}
+	if extra := gitignoreExtra[o.Kind]; extra != "" {
+		files[".gitignore"] = append(files[".gitignore"], extra...)
+	}
+	files[".ohmygo/project.json"] = []byte("{\n  \"version\": 1,\n  \"kind\": \"" + o.Kind + "\",\n  \"waivers\": []\n}\n")
+
+	rep := &Report{Kind: o.Kind, Name: o.Name, Module: mod, Dir: dir, DryRun: o.DryRun, Next: "cd " + dir + " && ohmygo gate"}
+	if o.Kind == "gui" {
+		rep.Next = "cd " + dir + " && go mod tidy && go tool mygo dev"
+	}
+	for rel := range files {
+		rep.Files = append(rep.Files, rel)
+	}
+	sort.Strings(rep.Files)
+	if o.DryRun {
+		return rep, nil
+	}
+	for _, rel := range rep.Files {
+		if err := initcmd.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), files[rel]); err != nil {
 			return nil, err
 		}
-		rep.Files = append(rep.Files, a.dst)
 	}
-	if err := initcmd.WriteFile(filepath.Join(dir, ".ohmygo", "project.json"), []byte("{\n  \"version\": 1,\n  \"kind\": \""+o.Kind+"\",\n  \"waivers\": []\n}\n")); err != nil {
-		return nil, err
-	}
-	rep.Files = append(rep.Files, ".ohmygo/project.json")
 	return rep, nil
 }
 
@@ -126,6 +152,17 @@ func blueprint(kind string) map[string]string {
 			"lib/lib.go":      "// Package lib is the shared workspace library.\npackage lib\n\n// Greeting returns the greeting for name.\nfunc Greeting(name string) string { return \"hello, \" + name }\n",
 			"lib/lib_test.go": "package lib\n\nimport \"testing\"\n\nfunc TestGreeting(t *testing.T) {\n\tif got := Greeting(\"go\"); got != \"hello, go\" {\n\t\tt.Fatalf(\"got %q\", got)\n\t}\n}\n",
 			"README.md":       "# {{NAME}}\n\nGo workspace scaffolded by ohmygo (`app` + `lib`).\n",
+		}
+	case "gui":
+		return map[string]string{
+			"go.mod":                       "module {{MODULE}}\n\ngo " + mygoGo + "\n\ntool github.com/egoist/mygo/cmd/mygo\n\nrequire github.com/egoist/mygo " + MygoVersion + "\n",
+			"main.go":                      guiMain,
+			"view.go":                      guiView,
+			"view_test.go":                 guiViewTest,
+			"internal/greet/greet.go":      guiGreet,
+			"internal/greet/greet_test.go": guiGreetTest,
+			"mygo.json":                    "{\n  \"name\": \"{{NAME}}\",\n  \"identifier\": \"com.example.{{PKG}}\",\n  \"version\": \"0.1.0\",\n  \"out\": \"build\"\n}\n",
+			"README.md":                    guiReadme,
 		}
 	default:
 		return map[string]string{
@@ -340,3 +377,125 @@ import (
 
 func main() { fmt.Println(lib.Greeting("workspace")) }
 `
+
+const guiMain = `// Command {{NAME}} is a desktop app scaffolded by ohmygo with MyGo (native UI, no cgo).
+package main
+
+import (
+	"log"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func main() {
+	a := newApp()
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:     "{{NAME}}",
+			Width:     480,
+			Height:    360,
+			MinWidth:  320,
+			MinHeight: 280,
+			StateKey:  "main",
+			Content:   ui.View(a.view),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+`
+
+const guiView = `package main
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"{{MODULE}}/internal/greet"
+)
+
+// app holds the window state in signals; the elements bound to them update on change.
+type app struct {
+	name  *ui.Signal[string]
+	count *ui.Signal[int]
+}
+
+func newApp() *app { return &app{name: ui.NewSignal(""), count: ui.NewSignal(0)} }
+
+var page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24))
+
+// view builds the window once. Logic lives in internal/ so it stays testable without MyGo.
+func (a *app) view() {
+	ui.Column().Style(page).Children(func() {
+		ui.Text("{{NAME}}").Style(s.FontSize(26), s.FontWeight(s.Bold))
+		ui.TextInput(a.name).Placeholder("Your name").Label("Name").Style(s.Width(240))
+		ui.Text(func() string { return greet.Greeting(a.name.Get()) })
+		ui.Row().Style(s.Gap(10)).Children(func() {
+			ui.Button("-").OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
+			ui.Textf("%d", a.count)
+			ui.PrimaryButton("+").OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
+		})
+	})
+}
+`
+
+const guiViewTest = `package main
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The view runs headless in tests: no display server needed.
+func TestView(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.view, 480, 360)
+	if err := tt.Click("+"); err != nil {
+		t.Fatal(err)
+	}
+	if a.count.Peek() != 1 || !tt.HasText("1") {
+		t.Fatalf("count %d after one click, texts %q", a.count.Peek(), tt.Texts())
+	}
+	if err := tt.Click("Name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Ada")
+	if !tt.HasText("Hello, Ada!") {
+		t.Fatalf("texts %q after typing a name", tt.Texts())
+	}
+}
+`
+
+const guiGreet = `// Package greet holds the app logic, kept free of UI code.
+package greet
+
+import "strings"
+
+// Greeting returns the greeting shown for name.
+func Greeting(name string) string {
+	if name = strings.TrimSpace(name); name != "" {
+		return "Hello, " + name + "!"
+	}
+	return "Hello!"
+}
+`
+
+const guiGreetTest = `package greet
+
+import "testing"
+
+func TestGreeting(t *testing.T) {
+	for in, want := range map[string]string{"": "Hello!", "  ": "Hello!", "Ada": "Hello, Ada!"} {
+		if got := Greeting(in); got != want {
+			t.Errorf("Greeting(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+`
+
+const guiReadme = "# {{NAME}}\n\nDesktop app scaffolded by ohmygo with [MyGo](https://github.com/egoist/mygo) " + MygoVersion + " (native UI, pure Go, no cgo). Needs Go " + mygoGo + "+.\n\n" +
+	"```sh\ngo mod tidy        # fetch MyGo and write go.sum\ngo tool mygo dev   # run with live reload\ngo test ./...      # the view is tested headless\nohmygo gate\n```\n\n" +
+	"Keep app logic in `internal/` (see `internal/greet`) so it is testable without a window.\n"

@@ -91,14 +91,30 @@
 
 For new GUI projects, prefer `github.com/egoist/mygo` (pure Go, no cgo; supports GPU-rendered native UI via `github.com/egoist/mygo/ui` and native webview frontends with typed Go IPC).
 
-Scaffold with the MyGo CLI, then attach ohmygo lint/CI config. MyGo is pre-1.0, so pin the version you tested (v0.11.1 at the time of writing):
+MyGo needs Go 1.27.3+. The `gui` blueprint pins MyGo v1.0.0-beta.4 and already carries the ohmygo lint and CI config:
 
 ```bash
-# Pure-Go native UI
-go run github.com/egoist/mygo/cmd/mygo@v0.11.1 init -template native <name>
-# Or web frontend (Vite/TS + native webview)
-bunx mygo-cli init <name>
+# Pure-Go native UI, ohmygo layout
+ohmygo new gui <name>
+cd <name> && go mod tidy && go tool mygo dev
+```
 
+```text
+<name>/
+  main.go                  window setup (mygo.App.WhenReady / mygo.App.Run)
+  view.go                  state in ui.Signal, view built once
+  view_test.go             headless test with ui.NewTester (no display server)
+  internal/greet/          app logic, no UI imports
+  mygo.json                app name, identifier, version, build output
+  go.mod                   requires MyGo, `tool` directive for `go tool mygo`
+  .golangci.yml  justfile  .gitignore  .github/workflows/ci.yml
+  .ohmygo/project.json
+```
+
+For a web frontend (Vite/TS + native webview), use MyGo's own CLI, then attach ohmygo config:
+
+```bash
+bunx mygo-cli init <name>
 cd <name> && ohmygo init --apply
 ```
 
