@@ -40,12 +40,26 @@ changelog:
 
 homebrew_casks:
   - name: ohmygo
+    binaries: [ohmygo]
+    # Pushed over SSH with a write deploy key that only reaches the tap repo;
+    # the HOMEBREW_TAP_DEPLOY_KEY secret holds the private key itself.
     repository:
       owner: boracomet
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+      branch: main
+      git:
+        url: "git@github.com:boracomet/homebrew-tap.git"
+        private_key: "{{ .Env.HOMEBREW_TAP_DEPLOY_KEY }}"
+    directory: Casks
     homepage: https://github.com/boracomet/ohmyGO
     description: "Go AI-agent skill and CLI toolkit: audit, scaffold, fix and gate Go projects."
     license: MIT
-    # Skipped until the tap repository and its token secret exist.
-    skip_upload: '{{ if index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}false{{ else }}true{{ end }}'
+    # Skipped when the key is absent (forks, local snapshots).
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_DEPLOY_KEY" }}false{{ else }}true{{ end }}'
+    # The binaries are not notarized; drop the quarantine flag so macOS runs them.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ohmygo"]
+          end
