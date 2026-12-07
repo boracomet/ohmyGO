@@ -318,7 +318,11 @@ import (
 
 func TestHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", http.NoBody)
+	// http.NewRequestWithContext works on every Go release; httptest.NewRequestWithContext needs Go 1.23+.
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
 	New(slog.Default()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
