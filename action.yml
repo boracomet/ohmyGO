@@ -1,0 +1,88 @@
+name: "ohmyGO audit and gate"
+description: "Zero-compile Go audit (17 rules, SARIF for code scanning) and the ohmygo verification gate."
+author: "boracomet"
+branding:
+  icon: "check-circle"
+  color: "blue"
+
+inputs:
+  working-directory:
+    description: "Directory of the Go module to check."
+    default: "."
+  command:
+    description: "audit (fast, no compile) or gate (audit + fmt + vet + lint + test + vuln + tidy)."
+    default: "audit"
+  strict:
+    description: "Treat warnings (audit) or degraded steps (gate) as failures."
+    default: "false"
+  sarif:
+    description: "Upload audit findings to GitHub code scanning (needs `security-events: write`)."
+    default: "true"
+  version:
+    description: "ohmygo version to install. Defaults to the ref this action was used at."
+    default: ""
+
+outputs:
+  score:
+    description: "Audit score, 0 to 100."
+    value: ${{ steps.audit.outputs.score }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install ohmygo
+      shell: bash
+      env:
+        OHMYGO_VERSION: ${{ inputs.version || github.action_ref || 'latest' }}
+      run: |
+        go install "github.com/boracomet/ohmyGO/cmd/ohmygo@${OHMYGO_VERSION}"
+        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+    - name: Audit
+      id: audit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STRICT: ${{ inputs.strict }}
+      run: |
+        flags=()
+        [ "$STRICT" = "true" ] && flags+=(--strict)
+        set +e
+        ohmygo audit --format sarif "${flags[@]}" > "$RUNNER_TEMP/ohmygo.sarif"
+        code=$?
+        ohmygo audit "${flags[@]}" | tee "$RUNNER_TEMP/ohmygo.txt"
+        set -e
+        score=$(sed -n 's/^score \([0-9]*\)\/100.*/\1/p' "$RUNNER_TEMP/ohmygo.txt")
+        echo "score=${score}" >> "$GITHUB_OUTPUT"
+        {
+          echo "### ohmyGO audit: ${score}/100"
+          echo '```'
+          cat "$RUNNER_TEMP/ohmygo.txt"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        echo "code=${code}" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF
+      if: ${{ inputs.sarif == 'true' && always() }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ runner.temp }}/ohmygo.sarif
+        category: ohmygo
+
+    - name: Fail on blocking audit findings
+      if: ${{ inputs.command == 'audit' && steps.audit.outputs.code != '0' }}
+      shell: bash
+      run: |
+        echo "::error::ohmygo audit found blocking issues"
+        exit 1
+
+    - name: Gate
+      if: ${{ inputs.command == 'gate' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STRICT: ${{ inputs.strict }}
+      run: |
+        flags=()
+        [ "$STRICT" = "true" ] && flags+=(--strict)
+        ohmygo gate "${flags[@]}"
