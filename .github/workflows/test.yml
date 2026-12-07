@@ -16,3 +16,33 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/ohmygo gate --cwd .
+  action:
+    # Self-test of action.yml on the demo. It installs ohmygo at this commit,
+    # which the module proxy can fetch only once the commit is on this repo.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Clean code passes
+        id: good
+        uses: ./
+        with:
+          version: ${{ github.sha }}
+          working-directory: testdata/demo/after
+          sarif: "false"
+      - name: Agent draft is blocked
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          version: ${{ github.sha }}
+          working-directory: testdata/demo/before
+          sarif: "false"
+      - name: Check outcomes
+        run: |
+          test "${{ steps.good.outputs.score }}" = 100
+          test "${{ steps.bad.outcome }}" = failure
+          test "${{ steps.bad.outputs.score }}" = 70

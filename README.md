@@ -7,7 +7,9 @@
 <p align="center">
   <strong>The Go AI-agent skill &amp; deterministic CLI toolkit for starting, linting, testing, caching, and porting Go projects.</strong><br>
   Stop coding agents from ignoring errors, panicking in libraries, leaking goroutines, bloating <code>GOCACHE</code>, or claiming "tests pass" without running the gates.<br>
+  <a href="#see-it-work"><strong>See It Work</strong></a> ·
   <a href="#install"><strong>Install</strong></a> ·
+  <a href="#integrations"><strong>Integrations</strong></a> ·
   <a href="#tool-matrix"><strong>Tool Matrix</strong></a> ·
   <a href="#standalone-cli-tools-zero-ai-required"><strong>CLI Tools</strong></a> ·
   <a href="#hard-invariants"><strong>Invariants</strong></a> ·
@@ -17,7 +19,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/deps-0-00ADD8" alt="Zero third-party dependencies">
   <img src="https://img.shields.io/badge/layers-5-5DC9E2" alt="5 tooling layers">
-  <img src="https://img.shields.io/badge/cli%20commands-7-00ADD8" alt="7 CLI commands">
+  <img src="https://img.shields.io/badge/cli%20commands-11-00ADD8" alt="11 CLI commands">
   <img src="https://img.shields.io/badge/references-7-5DC9E2" alt="7 reference guides">
   <img src="https://img.shields.io/badge/agents-8%20supported-00ADD8" alt="8 coding agents">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-5DC9E2" alt="MIT license"></a>
@@ -39,6 +41,33 @@ AI coding agents can write Go that compiles, and still ship dropped errors, `con
 | `GOCACHE` / `GOMODCACHE` swell to tens of GB on autonomous agent machines | `clean` measures and compacts; `doctor` reports sizes and `GOFLAGS` conflicts |
 | Agent claims "tests pass" while skipping lint, race detector, or `govulncheck` | `gate` runs every gate and marks missing tools as `degraded`, never `pass` |
 | Rewriting a whole app in Go on a hunch | Routes to profile-first, piece-by-piece porting with parity tests |
+
+---
+
+## See It Work
+
+[`testdata/demo/before`](testdata/demo/before/users/users.go) is a small user store shaped like a typical first draft from a coding agent. It compiles and **`go vet` passes**. [`testdata/demo/after`](testdata/demo/after/users/users.go) has the same features after one pass through `audit`, `fix` and `gate`.
+
+```console
+$ ohmygo audit --cwd testdata/demo/before
+users/users.go:33: [error/PROD_PANIC] panic in library code; return an error instead
+users/users.go:40: [warn/CTX_BACKGROUND] context.Background() inside a function that already receives a ctx
+users/users.go:44: [warn/ERRORF_NO_WRAP] fmt.Errorf formats err without %w; wrap it so errors.Is/As keep working
+users/users.go:48: [warn/DEBUG_OR_STUB] builtin println writes to stderr unbuffered; leftover debug output? use log/slog or fmt
+users/users.go:57: [error/DEFER_IN_LOOP] defer inside a loop runs at function exit; wrap the body in a func or close explicitly
+users/users.go:60: [warn/ERRORF_NO_WRAP] fmt.Errorf formats err without %w; wrap it so errors.Is/As keep working
+users/users.go:75: [warn/TIME_AFTER_IN_LOOP] time.After in a loop; reuse a time.Timer or use context deadlines
+users/users.go:83: [warn/BLANK_ERROR_DROP] result of strconv.Atoi() discarded into _; handle or explicitly document the error
+users/users.go:95: [warn/DEBUG_OR_STUB] panic marks unfinished code; implement it or return an error
+score 70/100 | 1 files | 2 errors | 7 warnings | 0 waived
+```
+
+| | `go vet` | `ohmygo audit` | `golangci-lint` (ohmygo config) | `ohmygo gate` |
+|---|---|---|---|---|
+| **before** | passes | **70/100**, 2 errors, 7 warnings | 9 issues (errcheck, errorlint, staticcheck, revive) | **fails** |
+| **after** | passes | **100/100** | 0 issues | passes |
+
+`ohmygo fix --apply` rewrites the two `%v` wraps on its own; the rest needs judgment, which is the agent's job, with the gate holding it to account. A test ([`demo_test.go`](cmd/ohmygo/demo_test.go)) keeps these numbers honest.
 
 ---
 
@@ -85,7 +114,55 @@ ohmygo install --all                 # install to all agent directories
 ohmygo install --target agents       # Pi, DeepSeek Harness and other agents that read ~/.agents/skills
 ```
 
+No Go toolchain? Each [GitHub release](https://github.com/boracomet/ohmyGO/releases) from v0.3.0 on carries prebuilt `ohmygo` binaries for macOS, Linux and Windows (amd64 and arm64) with checksums.
+
 Pi and DeepSeek Harness have no folder of their own here: they read the shared `~/.agents/skills`, which plain `ohmygo install` always fills, even when `~/.agents` does not exist yet. Both also read `<repo>/.agents/skills`, so `--project` works for them too (Pi loads project skills only after you trust the project).
+
+---
+
+## Integrations
+
+### GitHub Action: audit findings in code scanning
+
+```yaml
+# .github/workflows/ohmygo.yml
+on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write   # for the SARIF upload
+jobs:
+  ohmygo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: boracomet/ohmyGO@v0.3.0
+        with:
+          command: audit        # or: gate
+          # strict: "true"
+          # working-directory: services/api
+```
+
+Findings show up as code scanning alerts and inline PR annotations; the job summary carries the score. Set `sarif: "false"` on forks or private repos without code scanning.
+
+### MCP server: audit and gate as agent tools
+
+```bash
+claude mcp add ohmygo -- ohmygo mcp
+```
+
+`ohmygo mcp` speaks the Model Context Protocol over stdio and exposes `audit`, `gate`, `doctor`, `fix`, `new` and `list_rules`, so any MCP client (Claude Code, Cursor, Codex, ...) can call them directly and get structured JSON back.
+
+### Claude Code hook: no "done" until the gate passes
+
+```bash
+ohmygo hooks install --apply            # this project: .claude/settings.json
+ohmygo hooks install --global --apply   # every project: ~/.claude/settings.json
+```
+
+Adds a `Stop` hook that runs `ohmygo hooks stop`. When the agent tries to finish in a Go module and the gate fails, the stop is blocked and the agent gets the failing steps to fix. It blocks once per turn (it honors `stop_hook_active`) and does nothing outside Go modules. Existing settings are kept.
 
 ---
 
@@ -127,11 +204,21 @@ Idempotently adds [`.golangci.yml`](skills/ohmygo/assets/golangci.yml), [`justfi
 ohmygo audit --cwd /path/to/go-project --json
 ohmygo audit --exclude other/,generated/   # skip path prefixes (.gitignore dirs are skipped automatically)
 ohmygo audit --list-rules
+ohmygo audit --format sarif > ohmygo.sarif   # SARIF 2.1.0 for GitHub code scanning
 ```
 
 Parses every `.go` file with `go/ast` in milliseconds and applies 17 rules (`PROD_PANIC`, `MUTEX_COPY`, `DEFER_IN_LOOP`, `BLANK_ERROR_DROP`, `CTX_BACKGROUND`, `CTX_NOT_FIRST`, `ERRORF_NO_WRAP`, `INIT_SIDE_EFFECT`, `ANY_DENSITY`, `TIME_AFTER_IN_LOOP`, `GOROUTINE_NO_STOP`, `PRINT_IN_LIB`, `NOLINT_NO_REASON`, `LOOPVAR_CAPTURE`, `REPLACE_DIRECTIVE`, `LOCAL_REPLACE`, `DEBUG_OR_STUB`) and returns a `0–100` score. `_test.go`, generated files, `vendor/` and `testdata/` are exempt; a discard with an explanatory comment is accepted; waivers live in `.ohmygo/project.json`. `--strict` makes warnings blocking.
 
-### 5. `clean` — Measure & Compact Go Caches
+### 5. `fix` — Apply Safe Fixes
+
+```bash
+ohmygo fix --cwd /path/to/go-project          # list the changes
+ohmygo fix --cwd /path/to/go-project --apply  # write them
+```
+
+Rewrites `fmt.Errorf("...: %v", err)` to `%w` when exactly one error-named argument is printed with a plain `%v`/`%s` and nothing is wrapped yet. Each change touches one string literal and keeps the message text the same.
+
+### 6. `clean` — Measure & Compact Go Caches
 
 ```bash
 ohmygo clean --apply --min-mb 2048 --json
@@ -139,7 +226,7 @@ ohmygo clean --apply --min-mb 2048 --json
 
 Measures `GOCACHE` and `GOMODCACHE`, and with `--apply` runs `go clean -cache -testcache` (add `--modcache` to also drop the module cache).
 
-### 6. `gate` — Run the Verification Gate
+### 7. `gate` — Run the Verification Gate
 
 ```bash
 ohmygo gate --cwd /path/to/go-project --json
@@ -147,7 +234,7 @@ ohmygo gate --cwd /path/to/go-project --json
 
 Runs `audit`, `gofmt -l`, `go vet`, `golangci-lint run`, `go test -race -shuffle=on` (race only when cgo is available), `govulncheck`, and `go mod tidy -diff` with per-step `--timeout` protection, reporting `pass`, `fail`, or `degraded` per gate. `--strict` also fails on `degraded`.
 
-### 7. `install` — Install the Agent Skill
+### 8. `install` — Install the Agent Skill
 
 ```bash
 ohmygo install --all
@@ -155,7 +242,7 @@ ohmygo install --all
 
 Copies the embedded `skills/ohmygo/` into every supported agent's skills directory. A reinstall replaces the old copy, so files dropped in a newer release do not linger. Codex also reads [`agents/openai.yaml`](skills/ohmygo/agents/openai.yaml) for the skill's display name and default prompt.
 
-### 8. `version`
+### 9. `version`
 
 ```bash
 ohmygo version          # or: ohmygo --version, ohmygo version --json
@@ -178,15 +265,21 @@ ohmygo version          # or: ohmygo --version, ohmygo version --json
 
 ```text
 cmd/ohmygo/            CLI entry point and command dispatcher
-internal/audit/        go/ast rule engine, score, waivers
+internal/audit/        go/ast rule engine, score, waivers, SARIF
+internal/fix/          safe automatic fixes
 internal/gate/         verification gate runner
+internal/hooks/        Claude Code Stop hook (install and runtime)
+internal/mcp/          MCP server over stdio
 internal/doctor/       toolchain, cache and conflict checks
 internal/initcmd/      idempotent project retrofit
-internal/scaffold/     cli, lib, service, workspace blueprints
+internal/scaffold/     cli, lib, service, workspace, gui blueprints
 internal/clean/        cache measurement and compaction
 internal/install/      agent skill installer
 skills/ohmygo/         SKILL.md, references/, assets/ (embedded into the binary)
 docs/                  logo and assets
+testdata/demo/         before/after example used in "See It Work"
+action.yml             GitHub Action
+.goreleaser.yaml       release binaries
 ```
 
 ---

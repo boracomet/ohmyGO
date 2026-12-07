@@ -597,7 +597,7 @@
     </section>
 
     <section id="workflow">
-      <h2>Deterministic 7-Command CLI Loop</h2>
+      <h2>Deterministic CLI Loop</h2>
       <p class="section-lede">A single static Go binary with no third-party dependencies. Every command supports <code>--json</code> and <code>--cwd DIR</code>, and returns exit code <code>0</code> (clean) or <code>2</code> (blocking).</p>
       <table class="ledger">
         <thead>
@@ -626,22 +626,37 @@
           <tr>
             <td><strong>4. Static Scan</strong></td>
             <td><code>ohmygo audit --json</code></td>
-            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 17 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score.</td>
+            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 17 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score. <code>--format sarif</code> feeds GitHub code scanning.</td>
           </tr>
           <tr>
-            <td><strong>5. Compact</strong></td>
+            <td><strong>5. Auto-fix</strong></td>
+            <td><code>ohmygo fix --apply</code></td>
+            <td>Rewrites safe findings, such as an unwrapped <code>fmt.Errorf</code>, keeping the message text. Lists the changes unless <code>--apply</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>6. Compact</strong></td>
             <td><code>ohmygo clean --apply --json</code></td>
             <td>Measures <code>GOCACHE</code> and <code>GOMODCACHE</code>; with <code>--apply</code> runs <code>go clean -cache -testcache</code> (add <code>--modcache</code> to also drop the module cache).</td>
           </tr>
           <tr>
-            <td><strong>6. Final Gate</strong></td>
+            <td><strong>7. Final Gate</strong></td>
             <td><code>ohmygo gate --json</code></td>
             <td>Runs <code>audit</code>, <code>gofmt -l</code>, <code>go vet</code>, <code>golangci-lint run</code>, <code>go test -race -shuffle=on</code>, <code>govulncheck</code>, and <code>go mod tidy -diff</code>; marks missing tools <code>degraded</code>.</td>
           </tr>
           <tr>
-            <td><strong>7. Install</strong></td>
+            <td><strong>8. Install</strong></td>
             <td><code>ohmygo install --all</code></td>
             <td>Copies the embedded <code>skills/ohmygo/</code> skill into every supported agent's skills directory.</td>
+          </tr>
+          <tr>
+            <td><strong>9. Enforce</strong></td>
+            <td><code>ohmygo hooks install --apply</code></td>
+            <td>Adds a Claude Code <code>Stop</code> hook: the agent cannot end its turn in a Go module while the gate fails.</td>
+          </tr>
+          <tr>
+            <td><strong>10. Connect</strong></td>
+            <td><code>ohmygo mcp</code></td>
+            <td>Serves <code>audit</code>, <code>gate</code>, <code>doctor</code>, <code>fix</code> and <code>new</code> as MCP tools over stdio for any MCP client.</td>
           </tr>
         </tbody>
       </table>

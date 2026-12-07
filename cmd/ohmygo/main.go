@@ -14,9 +14,12 @@ import (
 	"github.com/boracomet/ohmyGO/internal/audit"
 	"github.com/boracomet/ohmyGO/internal/clean"
 	"github.com/boracomet/ohmyGO/internal/doctor"
+	"github.com/boracomet/ohmyGO/internal/fix"
 	"github.com/boracomet/ohmyGO/internal/gate"
+	"github.com/boracomet/ohmyGO/internal/hooks"
 	"github.com/boracomet/ohmyGO/internal/initcmd"
 	"github.com/boracomet/ohmyGO/internal/install"
+	"github.com/boracomet/ohmyGO/internal/mcp"
 	"github.com/boracomet/ohmyGO/internal/out"
 	"github.com/boracomet/ohmyGO/internal/scaffold"
 )
@@ -29,10 +32,13 @@ Commands:
   new <kind> <name>   scaffold cli|lib|service|workspace|gui (--dry-run)
   doctor              audit toolchain, caches and conflicts
   init                add .golangci.yml, justfile, CI and config (--apply)
-  audit               zero-compile AST scan, score 0-100
+  audit               zero-compile AST scan, score 0-100 (--format sarif)
+  fix                 rewrite safe findings, e.g. unwrapped fmt.Errorf (--apply)
   clean               measure and compact GOCACHE (--apply)
   gate                fmt, vet, lint, test, vuln, tidy
   install             install the agent skill into Claude, Codex, Gemini, Cursor, ...
+  mcp                 serve audit, gate, doctor, fix, new as MCP tools over stdio
+  hooks install       add a Claude Code Stop hook that runs the gate (--apply, --global)
   version             print the ohmygo version
 
 Common flags: --json  --cwd DIR.  Exit codes: 0 clean, 2 blocking issue.
@@ -54,7 +60,9 @@ func buildVersion() string {
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(args []string, stdout, stderr io.Writer) int { return runIO(args, os.Stdin, stdout, stderr) }
+
+func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		pr(stdout, usage)
 		return 0
@@ -90,10 +98,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		strict := fs.Bool("strict", false, "warnings also block")
 		list := fs.Bool("list-rules", false, "print rules and exit")
 		exclude := fs.String("exclude", "", "comma-separated path prefixes to skip, e.g. other/,generated/")
+		format := fs.String("format", "text", "output format: text, json or sarif (for GitHub code scanning)")
 		if err = fs.Parse(rest); err != nil {
 			return 2
 		}
-		code, err = cmdAudit(stdout, audit.Options{CWD: *cwd, Strict: *strict, Exclude: splitList(*exclude)}, *asJSON, *list)
+		if *asJSON {
+			*format = "json"
+		}
+		code, err = cmdAudit(stdout, audit.Options{CWD: *cwd, Strict: *strict, Exclude: splitList(*exclude)}, *format, *list)
 	case "gate":
 		strict := fs.Bool("strict", false, "degraded gates also fail")
 		timeout := fs.Duration("timeout", 5*time.Minute, "per-step timeout")
@@ -101,6 +113,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		code, err = cmdGate(stdout, *cwd, *asJSON, *strict, *timeout)
+	case "fix":
+		apply := fs.Bool("apply", false, "write the changes (default is to list them)")
+		if err = fs.Parse(rest); err != nil {
+			return 2
+		}
+		code, err = cmdFix(stdout, fix.Options{CWD: *cwd, Apply: *apply}, *asJSON)
 	case "doctor":
 		if err = fs.Parse(rest); err != nil {
 			return 2
@@ -123,6 +141,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		code, err = cmdClean(stdout, clean.Options{CWD: *cwd, Apply: *apply, ModCache: *mod, MinMB: *minMB}, *asJSON)
+	case "hooks":
+		apply := fs.Bool("apply", false, "write the settings file (default is dry-run)")
+		global := fs.Bool("global", false, "use ~/.claude/settings.json instead of the project")
+		timeout := fs.Duration("timeout", 5*time.Minute, "per-step gate timeout (stop)")
+		if pos, err = parse(rest); err != nil {
+			return 2
+		}
+		switch {
+		case len(pos) == 1 && pos[0] == "stop":
+			return hooks.Stop(stdin, stderr, *timeout)
+		case len(pos) == 1 && pos[0] == "install":
+			code, err = cmdHooksInstall(stdout, hooks.InstallOptions{Project: *cwd, Global: *global, Apply: *apply}, *asJSON)
+		default:
+			pl(stderr, "usage: ohmygo hooks install [--cwd DIR | --global] [--apply]   (the hook itself runs `ohmygo hooks stop`)")
+			return 2
+		}
+	case "mcp":
+		if err = fs.Parse(rest); err != nil {
+			return 2
+		}
+		err = mcp.Serve(stdin, stdout, buildVersion())
 	case "version":
 		if err = fs.Parse(rest); err != nil {
 			return 2
@@ -175,7 +214,10 @@ func splitList(s string) []string {
 	return out
 }
 
-func cmdAudit(w io.Writer, opts audit.Options, asJSON, list bool) (int, error) {
+func cmdAudit(w io.Writer, opts audit.Options, format string, list bool) (int, error) {
+	if format != "text" && format != "json" && format != "sarif" {
+		return 2, fmt.Errorf("unknown --format %q (use text, json or sarif)", format)
+	}
 	if list {
 		for _, r := range audit.Rules {
 			pf(w, "%-20s %-5s %s\n", r.ID, r.Severity, r.Summary)
@@ -186,8 +228,11 @@ func cmdAudit(w io.Writer, opts audit.Options, asJSON, list bool) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	if asJSON {
+	switch format {
+	case "json":
 		return exit(rep.Blocking), out.JSON(w, rep)
+	case "sarif":
+		return exit(rep.Blocking), out.JSON(w, audit.SARIF(rep, buildVersion()))
 	}
 	for _, f := range rep.Findings {
 		pf(w, "%s:%d: [%s/%s] %s\n", f.File, f.Line, f.Severity, f.Rule, f.Message)
@@ -296,6 +341,49 @@ func cmdNew(w io.Writer, o scaffold.Options, asJSON bool) (int, error) {
 		return 0, nil
 	}
 	pf(w, "created %s %q in %s (%d files)\nnext: %s\n", rep.Kind, rep.Name, rep.Dir, len(rep.Files), rep.Next)
+	return 0, nil
+}
+
+func cmdFix(w io.Writer, o fix.Options, asJSON bool) (int, error) {
+	rep, err := fix.Run(o)
+	if err != nil {
+		return 2, err
+	}
+	if asJSON {
+		return 0, out.JSON(w, rep)
+	}
+	verb := "would fix"
+	if rep.Applied {
+		verb = "fixed"
+	}
+	for _, c := range rep.Changes {
+		pf(w, "%s %s:%d [%s] %s -> %s\n", verb, c.File, c.Line, c.Rule, c.Before, c.After)
+	}
+	switch {
+	case len(rep.Changes) == 0:
+		pl(w, "nothing to fix")
+	case !rep.Applied:
+		pf(w, "%d change(s); pass --apply to write\n", len(rep.Changes))
+	}
+	return 0, nil
+}
+
+func cmdHooksInstall(w io.Writer, o hooks.InstallOptions, asJSON bool) (int, error) {
+	rep, err := hooks.Install(o)
+	if err != nil {
+		return 2, err
+	}
+	if asJSON {
+		return 0, out.JSON(w, rep)
+	}
+	switch {
+	case rep.Action == "already-installed":
+		pl(w, "Stop hook already in "+rep.Settings)
+	case rep.Applied:
+		pl(w, "added Stop hook `"+hooks.StopCommand+"` to "+rep.Settings)
+	default:
+		pl(w, "would add Stop hook `"+hooks.StopCommand+"` to "+rep.Settings+"; pass --apply to write")
+	}
 	return 0, nil
 }
 

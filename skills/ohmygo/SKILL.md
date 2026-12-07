@@ -18,6 +18,9 @@ Actionable Go engineering workflow for AI coding agents: **audit -> scaffold -> 
 | `ohmygo clean` | Inspecting or trimming cache and build output. See [build-and-cache](references/build-and-cache.md). |
 | `ohmygo gate` | Before declaring work done: audit, gofmt, `go vet`, golangci-lint, `go test -race -shuffle=on`, govulncheck, `go mod tidy -diff`. Missing tools are reported as `degraded`. |
 | `ohmygo install` | Copy this skill into Claude Code, Codex, Gemini, Cursor, OpenCode and the shared `~/.agents/skills` (`--target`, `--all`, `--project DIR`). |
+| `ohmygo fix` | Rewrite safe findings (unwrapped `fmt.Errorf` becomes `%w`). Lists changes; `--apply` writes. |
+| `ohmygo mcp` | Serve audit, gate, doctor, fix and new as MCP tools over stdio. |
+| `ohmygo hooks install` | Add a Claude Code Stop hook so the turn cannot end while the gate fails (`--apply`, `--global`). |
 | `ohmygo version` | Report the installed ohmygo version. |
 
 Flags:
@@ -30,7 +33,7 @@ Exit codes: `0` clean. `2` blocking findings or a failed gate. Any other non-zer
 
 ## Agent Loop
 
-1. **Audit.** `ohmygo audit --json --cwd <root>`. Fix blocking findings before adding features.
+1. **Audit.** `ohmygo audit --json --cwd <root>`. Run `ohmygo fix --apply` for the mechanical ones, then fix the remaining blocking findings by hand before adding features.
 2. **Scaffold** only when no project exists. Prefer `ohmygo new` to hand-built layouts. Read `.ohmygo/project.json` and honor its locked decisions (`kind`, `ci`, `lints`) instead of asking again.
 3. **Build and test.** Run `go build ./...` and `go test ./...`, or the faster loops in [fast-iteration](references/fast-iteration.md).
 4. **Gate.** `ohmygo gate --json --cwd <root>`. Exit `0` means done. Exit `2` means go back to step 1 with the findings.
