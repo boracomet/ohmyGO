@@ -626,7 +626,7 @@
           <tr>
             <td><strong>4. Static Scan</strong></td>
             <td><code>ohmygo audit --json</code></td>
-            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 17 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score. <code>--format sarif</code> feeds GitHub code scanning.</td>
+            <td>Zero-compile <code>go/ast</code> scan of every <code>.go</code> file with 18 rules (ignored errors, production panics, context misuse, leaked goroutines, and more) and a 0 to 100 score. <code>--format sarif</code> feeds GitHub code scanning.</td>
           </tr>
           <tr>
             <td><strong>5. Auto-fix</strong></td>
@@ -759,7 +759,7 @@
         name: "ohmygo audit",
         layer: "lint",
         tag: "Layer 3: Pitfall Scan",
-        desc: "A zero-compile go/ast scan for ignored errors, production panics, context.Background in request paths, leaked goroutines, and more: 17 rules and a 0 to 100 score.",
+        desc: "A zero-compile go/ast scan for ignored errors, production panics, context.Background in request paths, leaked goroutines, and more: 18 rules and a 0 to 100 score.",
         rule: "Fix blocking findings before adding features. _test.go, generated files, vendor/, and testdata/ are exempt; waivers live in .ohmygo/project.json.",
         cmd: "ohmygo audit --cwd . --json\nohmygo audit --list-rules",
         url: "https://github.com/boracomet/ohmyGO/blob/main/skills/ohmygo/references/agent-pitfalls.md"

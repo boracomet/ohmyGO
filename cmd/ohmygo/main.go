@@ -99,13 +99,14 @@ func runIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		list := fs.Bool("list-rules", false, "print rules and exit")
 		exclude := fs.String("exclude", "", "comma-separated path prefixes to skip, e.g. other/,generated/")
 		format := fs.String("format", "text", "output format: text, json or sarif (for GitHub code scanning)")
+		base := fs.String("base", "", "git revision whose go.mod is the NEW_DEPENDENCY baseline (default HEAD), e.g. origin/main")
 		if err = fs.Parse(rest); err != nil {
 			return 2
 		}
 		if *asJSON {
 			*format = "json"
 		}
-		code, err = cmdAudit(stdout, audit.Options{CWD: *cwd, Strict: *strict, Exclude: splitList(*exclude)}, *format, *list)
+		code, err = cmdAudit(stdout, audit.Options{CWD: *cwd, Strict: *strict, Exclude: splitList(*exclude), BaseRef: *base}, *format, *list)
 	case "gate":
 		strict := fs.Bool("strict", false, "degraded gates also fail")
 		timeout := fs.Duration("timeout", 5*time.Minute, "per-step timeout")

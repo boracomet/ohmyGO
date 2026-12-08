@@ -212,9 +212,12 @@ ohmygo audit --cwd /path/to/go-project --json
 ohmygo audit --exclude other/,generated/   # skip path prefixes (.gitignore dirs are skipped automatically)
 ohmygo audit --list-rules
 ohmygo audit --format sarif > ohmygo.sarif   # SARIF 2.1.0 for GitHub code scanning
+ohmygo audit --base origin/main              # NEW_DEPENDENCY baseline for CI (default HEAD)
 ```
 
-Parses every `.go` file with `go/ast` in milliseconds and applies 17 rules (`PROD_PANIC`, `MUTEX_COPY`, `DEFER_IN_LOOP`, `BLANK_ERROR_DROP`, `CTX_BACKGROUND`, `CTX_NOT_FIRST`, `ERRORF_NO_WRAP`, `INIT_SIDE_EFFECT`, `ANY_DENSITY`, `TIME_AFTER_IN_LOOP`, `GOROUTINE_NO_STOP`, `PRINT_IN_LIB`, `NOLINT_NO_REASON`, `LOOPVAR_CAPTURE`, `REPLACE_DIRECTIVE`, `LOCAL_REPLACE`, `DEBUG_OR_STUB`) and returns a `0–100` score. `_test.go`, generated files, `vendor/` and `testdata/` are exempt; a discard with an explanatory comment is accepted; waivers live in `.ohmygo/project.json`. `--strict` makes warnings blocking.
+Parses every `.go` file with `go/ast` in milliseconds and applies 18 rules (`PROD_PANIC`, `MUTEX_COPY`, `DEFER_IN_LOOP`, `BLANK_ERROR_DROP`, `CTX_BACKGROUND`, `CTX_NOT_FIRST`, `ERRORF_NO_WRAP`, `INIT_SIDE_EFFECT`, `ANY_DENSITY`, `TIME_AFTER_IN_LOOP`, `GOROUTINE_NO_STOP`, `PRINT_IN_LIB`, `NOLINT_NO_REASON`, `LOOPVAR_CAPTURE`, `REPLACE_DIRECTIVE`, `LOCAL_REPLACE`, `DEBUG_OR_STUB`, `NEW_DEPENDENCY`) and returns a `0–100` score. `_test.go`, generated files, `vendor/` and `testdata/` are exempt; a discard with an explanatory comment is accepted; waivers live in `.ohmygo/project.json`. `--strict` makes warnings blocking.
+
+`NEW_DEPENDENCY` compares the direct `require` lines of `go.mod` with `go.mod` at `HEAD` (or `--base`), so a third-party module a coding agent pulls in with `go get` is reported before the Stop hook lets it finish. Modules that were already required, even as `// indirect`, are not flagged. Approve a module, or a whole prefix ending in `/`, in `.ohmygo/project.json`: `"allowed_modules": ["github.com/jackc/pgx/v5", "golang.org/x/"]`. Without a git baseline the rule stays silent.
 
 ### 5. `fix` — Apply Safe Fixes
 
