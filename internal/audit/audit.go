@@ -2,6 +2,7 @@
 package audit
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,11 +11,13 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Severity of a finding.
@@ -45,6 +48,9 @@ type Waiver struct {
 // ProjectConfig is the subset of .ohmygo/project.json audit reads.
 type ProjectConfig struct {
 	Waivers []Waiver `json:"waivers"`
+	// AllowedModules are module paths NEW_DEPENDENCY never flags. An entry
+	// ending in "/" allows every module below it (e.g. "golang.org/x/").
+	AllowedModules []string `json:"allowed_modules"`
 }
 
 // Report is the audit result.
@@ -64,6 +70,9 @@ type Options struct {
 	CWD     string
 	Strict  bool     // warnings also block
 	Exclude []string // slash-separated path prefixes (relative to CWD) to skip
+	// BaseRef is the git revision whose go.mod is the NEW_DEPENDENCY baseline
+	// (e.g. origin/main in CI). Empty means HEAD.
+	BaseRef string
 }
 
 // RuleDoc describes a rule for --list-rules.
@@ -91,6 +100,7 @@ var Rules = []RuleDoc{
 	{"LOOPVAR_CAPTURE", SevWarn, "closure captures loop variable and go.mod go < 1.22"},
 	{"REPLACE_DIRECTIVE", SevWarn, "replace directive in go.mod"},
 	{"LOCAL_REPLACE", SevError, "go.mod replace points to a local path outside the repository"},
+	{"NEW_DEPENDENCY", SevWarn, "direct third-party module required in go.mod that is not in the git baseline (HEAD or --base) or allowed_modules"},
 	{"DEBUG_OR_STUB", SevWarn, "builtin print/println, or panic(\"TODO\"/\"not implemented\") left in non-test code"},
 }
 
@@ -157,7 +167,9 @@ func Run(opts Options) (*Report, error) {
 	if walkErr != nil {
 		return nil, fmt.Errorf("walk %s: %w", root, walkErr)
 	}
-	all = append(all, auditGoMod(root, repoRoot(root))...)
+	repo := repoRoot(root)
+	all = append(all, auditGoMod(root, repo)...)
+	all = append(all, auditNewDeps(root, repo, opts.BaseRef, cfg.AllowedModules)...)
 
 	for _, f := range all {
 		if waived(cfg, f) {
@@ -329,6 +341,117 @@ func auditGoMod(root, repo string) []Finding {
 		case strings.HasPrefix(t, "replace ") || (inBlock && t != "" && !strings.HasPrefix(t, "//")):
 			out = append(out, replaceFinding(root, repo, t, i+1))
 		}
+	}
+	return out
+}
+
+// requirement is one module listed in a go.mod require directive.
+type requirement struct {
+	path     string
+	version  string
+	line     int
+	indirect bool
+}
+
+// parseRequires returns the modules in go.mod require directives, single-line and block form.
+func parseRequires(data []byte) []requirement {
+	var out []requirement
+	inBlock := false
+	for i, line := range strings.Split(string(data), "\n") {
+		code, comment, _ := strings.Cut(line, "//")
+		t := strings.TrimSpace(code)
+		switch {
+		case t == "require (":
+			inBlock = true
+			continue
+		case inBlock && t == ")":
+			inBlock = false
+			continue
+		case strings.HasPrefix(t, "require "):
+			t = strings.TrimSpace(strings.TrimPrefix(t, "require "))
+		case !inBlock:
+			continue
+		}
+		fields := strings.Fields(t)
+		if len(fields) < 2 {
+			continue
+		}
+		out = append(out, requirement{
+			path: strings.Trim(fields[0], `"`), version: fields[1], line: i + 1,
+			indirect: isIndirectComment(comment),
+		})
+	}
+	return out
+}
+
+// isIndirectComment matches the go.mod marker: "// indirect" or "// indirect; note".
+func isIndirectComment(comment string) bool {
+	c := strings.TrimSpace(comment)
+	return c == "indirect" || strings.HasPrefix(c, "indirect;")
+}
+
+// baselineGoMod returns go.mod at ref (HEAD when empty) from git. ok is false
+// when there is no repository, no git binary, or go.mod is not in that revision:
+// with no baseline, NEW_DEPENDENCY stays silent instead of flagging every module.
+func baselineGoMod(root, repo, ref string) (data []byte, ok bool) {
+	if _, err := os.Stat(filepath.Join(repo, ".git")); err != nil {
+		return nil, false
+	}
+	if ref == "" {
+		ref = "HEAD"
+	}
+	rel, err := filepath.Rel(repo, filepath.Join(root, "go.mod"))
+	if err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	//nolint:gosec // fixed git subcommand; ref and path are passed as arguments, not through a shell
+	out, err := exec.CommandContext(ctx, "git", "-C", repo, "show", ref+":"+filepath.ToSlash(rel)).Output()
+	if err != nil {
+		return nil, false
+	}
+	return out, true
+}
+
+func moduleAllowed(allowed []string, path string) bool {
+	for _, a := range allowed {
+		if a == path || (strings.HasSuffix(a, "/") && strings.HasPrefix(path, a)) {
+			return true
+		}
+	}
+	return false
+}
+
+// auditNewDeps flags direct requirements that the baseline go.mod does not list
+// at all (direct or indirect): a module an agent pulled into the project.
+func auditNewDeps(root, repo, ref string, allowed []string) []Finding {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return nil
+	}
+	base, ok := baselineGoMod(root, repo, ref)
+	if !ok {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, r := range parseRequires(base) {
+		known[r.path] = true
+	}
+	baseName := ref
+	if baseName == "" {
+		baseName = "HEAD"
+	}
+	var out []Finding
+	for _, r := range parseRequires(data) {
+		if r.indirect || known[r.path] || moduleAllowed(allowed, r.path) {
+			continue
+		}
+		out = append(out, Finding{
+			Rule: "NEW_DEPENDENCY", Severity: SevWarn, File: "go.mod", Line: r.line,
+			Message: "new third-party module " + r.path + " " + r.version + " (not in " + baseName +
+				"); prefer the standard library, or justify it and add it to allowed_modules in .ohmygo/project.json",
+		})
 	}
 	return out
 }

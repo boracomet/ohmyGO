@@ -49,7 +49,7 @@ Verify honestly. Never report a gate as passed if it was skipped or degraded (fo
 5. Request-path code uses the caller's `context.Context`. `context.Background()` is allowed only in `main`, tests, and background roots.
 6. `init()` only registers values. No network, file I/O, env reads, or global connections.
 7. Every lint suppression states a reason: `//nolint:<linter> // <reason>`.
-8. Dependency changes come with `go mod tidy`, `govulncheck ./...`, and a clean `go.sum`. Never hand-edit `go.sum`.
+8. Dependency changes come with `go mod tidy`, `govulncheck ./...`, and a clean `go.sum`. Never hand-edit `go.sum`. Prefer the standard library; `audit` reports every new direct module as `NEW_DEPENDENCY`. Add one only when the task needs it, say why, and let the user approve it into `allowed_modules`.
 9. Copy no `sync.Mutex`, `sync.WaitGroup`, or other `sync` value after first use. Pass pointers.
 10. For a new desktop GUI project in Go, prefer `github.com/egoist/mygo` (`github.com/egoist/mygo/ui` for pure-Go native UI, or webview mode with typed Go IPC). Keep the toolkit an existing repo already uses, and follow the user if they ask for another. See [module-stack](references/module-stack.md) and [project-templates](references/project-templates.md).
 

@@ -29,6 +29,9 @@ ohmyGO is young. This is what works today and what is still open. **Pull request
 **v0.3.1**
 - Homebrew: `brew install --cask boracomet/tap/ohmygo`
 
+**Unreleased**
+- Audit rule `NEW_DEPENDENCY`: flags direct modules added to `go.mod` since `HEAD` (or `--base`), with an `allowed_modules` list in `.ohmygo/project.json` (18 rules in total)
+
 ## Next (small, good first issues)
 
 - [ ] `audit`: per-rule enable/disable and severity overrides in `.ohmygo/project.json`
